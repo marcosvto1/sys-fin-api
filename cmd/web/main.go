@@ -93,7 +93,8 @@ func main() {
 	)
 
 	transactionCreateTool := mcp.NewTransactionCreateTool(createTransactionUC, os.Getenv("MCP_AUTH_TOKEN"))
-	mcpRegistry := mcp.NewRegistry(transactionCreateTool)
+	transactionListTool := mcp.NewTransactionListTool(findTransactionUC, os.Getenv("MCP_AUTH_TOKEN"))
+	mcpRegistry := mcp.NewRegistry(transactionCreateTool, transactionListTool)
 	if os.Getenv("MCP_ENABLED") == "true" {
 		log.WithField("tool_count", mcpRegistry.Count()).Info("MCP transaction tool initialized")
 	}
