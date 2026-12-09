@@ -10,7 +10,8 @@ primary_region = "gig"
   builder = "paketobuildpacks/builder:base"
 
 [build.args]
-  BP_GO_TARGET= "./cmd/web"
+  BP_GO_TARGET = "./cmd/web"
+  BP_GO_VERSION = "1.25.*"
 
 [env]
   PORT = "8080"
