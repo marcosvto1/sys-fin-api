@@ -28,7 +28,7 @@ func (uc *FindTransactionUseCase) Execute(input dtos.FindTransactionInput) (dtos
 		return dtos.FindOutput[dtos.TransactionOutput]{}, err
 	}
 
-	var output []dtos.TransactionOutput
+	output := make([]dtos.TransactionOutput, 0, len(transaction))
 	for _, transaction := range transaction {
 
 		updatedAt := ""
@@ -52,13 +52,17 @@ func (uc *FindTransactionUseCase) Execute(input dtos.FindTransactionInput) (dtos
 		})
 	}
 
+	totalPages := total / input.PageSize
+	if total%input.PageSize != 0 {
+		totalPages++
+	}
 	return dtos.FindOutput[dtos.TransactionOutput]{
 		Items: output,
 		Meta: dtos.MetaFindOutput{
 			Paginate: dtos.PaginateOutput{
 				PageNumber:     input.PageNumber,
 				PageSize:       input.PageSize,
-				TotalPages:     total / input.PageSize,
+				TotalPages:     totalPages,
 				TotalRegisters: total,
 			},
 		},
