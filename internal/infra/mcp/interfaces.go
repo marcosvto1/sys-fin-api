@@ -7,6 +7,11 @@ type CreateTransactionTool interface {
 	Execute(input CreateTransactionInput) CreateTransactionResponse
 }
 
+// ListTransactionTool defines the transport contract for MCP transaction listing.
+type ListTransactionTool interface {
+	Execute(input ListTransactionInput) ListTransactionResponse
+}
+
 // CreateTransactionInput is the MCP payload contract for transaction creation.
 type CreateTransactionInput struct {
 	AuthToken   string                      `json:"auth_token"`
@@ -23,4 +28,16 @@ type ErrorOutput struct {
 type CreateTransactionResponse struct {
 	Data   *dtos.TransactionOutput `json:"data,omitempty"`
 	Errors []ErrorOutput           `json:"errors,omitempty"`
+}
+
+// ListTransactionInput is the MCP payload contract for transaction listing.
+type ListTransactionInput struct {
+	AuthToken string                    `json:"auth_token"`
+	Filters   dtos.FindTransactionInput `json:"filters"`
+}
+
+// ListTransactionResponse is the normalized MCP response contract.
+type ListTransactionResponse struct {
+	Data   *dtos.FindOutput[dtos.TransactionOutput] `json:"data,omitempty"`
+	Errors []ErrorOutput                            `json:"errors,omitempty"`
 }
