@@ -12,6 +12,7 @@ import (
 	"github.com/go-chi/render"
 	"github.com/joho/godotenv"
 	"gitlab.com/marcosvto/sys-fin-api/internal/infra/database"
+	"gitlab.com/marcosvto/sys-fin-api/internal/infra/mcp"
 	"gitlab.com/marcosvto/sys-fin-api/internal/infra/web/handlers"
 	"gitlab.com/marcosvto/sys-fin-api/internal/usecase"
 
@@ -91,6 +92,12 @@ func main() {
 		updateTransactinoUC,
 	)
 
+	transactionCreateTool := mcp.NewTransactionCreateTool(createTransactionUC, os.Getenv("MCP_AUTH_TOKEN"))
+	mcpRegistry := mcp.NewRegistry(transactionCreateTool)
+	if os.Getenv("MCP_ENABLED") == "true" {
+		log.WithField("tool_count", mcpRegistry.Count()).Info("MCP transaction tool initialized")
+	}
+
 	getChartTransactionByCategoryUC := usecase.NewChartTransactionByCategoryUseCase(transactionRepository)
 	getChartTransactionByTypeUC := usecase.NewChartTransactionByTypeUseCase(transactionRepository)
 	dashboardController := handlers.NewDashboardController(getChartTransactionByCategoryUC, getChartTransactionByTypeUC)
@@ -124,7 +131,6 @@ func main() {
 		findMovieByIdUC,
 		updateMovieUC)
 	// -- END Movies
-
 
 	// Debt
 	debtRepository := database.NewDebtRepository(db)

@@ -1,17 +1,18 @@
 package errorable
 
 const (
-	NOT_FOUND_REGISTER           = "not_found_register"
-	INTERNAL_ERROR               = "internal_error"
-	INVALID_PASSWORD             = "invalid_password"
-	INVALID_VALUE_FIELD          = "invalid_value_field"
-	INVALID_BODY_REQUEST         = "invalid_body_request"
-	FAILED_TO_CREATE_WALLET      = "failed_to_create_wallet"
-	FAILED_TO_CREATE_TRANSACTION = "failed_to_create_transaction"
-	FAILED_TO_CREATE_CATEGORY    = "failed_to_create_category"
-	FAILED_TO_UPDATE_WALLET      = "failed_to_update_wallet"
-	FAILED_TO_UPDATE_TRANSACTION = "failed_to_update_transaction"
-	FAILED_TO_UPDATE_CATEGORY    = "failed_to_update_category"
+	NOT_FOUND_REGISTER                 = "not_found_register"
+	INTERNAL_ERROR                     = "internal_error"
+	INVALID_PASSWORD                   = "invalid_password"
+	INVALID_VALUE_FIELD                = "invalid_value_field"
+	INVALID_BODY_REQUEST               = "invalid_body_request"
+	FAILED_TO_CREATE_WALLET            = "failed_to_create_wallet"
+	FAILED_TO_CREATE_TRANSACTION       = "failed_to_create_transaction"
+	FAILED_TO_CREATE_CATEGORY          = "failed_to_create_category"
+	FAILED_TO_UPDATE_WALLET            = "failed_to_update_wallet"
+	FAILED_TO_UPDATE_TRANSACTION       = "failed_to_update_transaction"
+	FAILED_TO_UPDATE_CATEGORY          = "failed_to_update_category"
+	UNAUTHORIZED                       = "unauthorized"
 	CATEGORY_MUST_BE_GREATER_THAN_ZERO = "category_must_be_greater_than_zero"
 )
 
@@ -75,9 +76,11 @@ func getMessageErrorFromContext(context string) string {
 	case FAILED_TO_CREATE_CATEGORY:
 		return "Failed to create category"
 	case FAILED_TO_CREATE_WALLET:
-	    return "Failed to create wallet"
+		return "Failed to create wallet"
 	case CATEGORY_MUST_BE_GREATER_THAN_ZERO:
 		return "Category must be greater than zero"
+	case UNAUTHORIZED:
+		return "Unauthorized"
 	default:
 		return "Not mapped error"
 	}
