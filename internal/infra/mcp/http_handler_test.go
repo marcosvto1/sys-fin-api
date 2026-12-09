@@ -37,10 +37,30 @@ func (f *recordingListTool) Execute(input ListTransactionInput) ListTransactionR
 	}}
 }
 
+type recordingWalletListTool struct {
+	calls int
+}
+
+func (f *recordingWalletListTool) Execute(input ListWalletInput) ListWalletResponse {
+	f.calls++
+	return ListWalletResponse{Data: []dtos.WalletOutput{{ID: 7, Name: "Wallet A"}, {ID: 99, Name: "Wallet Z"}}}
+}
+
+type recordingCategoryListTool struct {
+	calls int
+}
+
+func (f *recordingCategoryListTool) Execute(input ListCategoryInput) ListCategoryResponse {
+	f.calls++
+	return ListCategoryResponse{Data: []dtos.CategoryOutput{{ID: 1, Name: "Food"}, {ID: 2, Name: "Bills"}}}
+}
+
 func TestStreamableHTTP(t *testing.T) {
 	fake := &recordingTransactionTool{}
 	listFake := &recordingListTool{}
-	h, err := NewHTTPHandler(NewRegistry(fake, listFake), testBearer, "7, 8")
+	walletFake := &recordingWalletListTool{}
+	categoryFake := &recordingCategoryListTool{}
+	h, err := NewHTTPHandler(NewRegistry(fake, listFake, walletFake, categoryFake), testBearer, "7, 8")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +99,8 @@ func TestStreamableHTTP(t *testing.T) {
 	}
 	list := send(bearer, "", `{"jsonrpc":"2.0","id":2,"method":"tools/list"}`)
 	if body := list.Body.String(); list.Code != http.StatusOK || !strings.Contains(body, "\"create_transaction\"") ||
-		!strings.Contains(body, "\"list_transactions\"") || !strings.Contains(body, "\"readOnlyHint\":true") ||
+		!strings.Contains(body, "\"list_transactions\"") || !strings.Contains(body, "\"list_wallets\"") ||
+		!strings.Contains(body, "\"list_categories\"") || !strings.Contains(body, "\"readOnlyHint\":true") ||
 		strings.Contains(body, "auth_token") || strings.Contains(body, testBearer) || strings.Contains(body, "\"paid\"") {
 		t.Fatalf("unexpected tool discovery: HTTP %d", list.Code)
 	}
@@ -142,10 +163,26 @@ func TestStreamableHTTP(t *testing.T) {
 	if body := listCall(filters); !strings.Contains(body, "\"isError\":true") || strings.Contains(body, "\"id\":123") {
 		t.Fatal("response included another wallet's transaction")
 	}
+
+	walletsCall := send(bearer, "", `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_wallets","arguments":{}}}`)
+	if body := walletsCall.Body.String(); walletsCall.Code != http.StatusOK || !strings.Contains(body, "\"id\":7") || strings.Contains(body, "\"id\":99") {
+		t.Fatalf("wallet listing did not enforce MCP wallet scope: %s", body)
+	}
+	if walletFake.calls != 1 {
+		t.Fatal("wallet listing tool was not called")
+	}
+
+	categoriesCall := send(bearer, "", `{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"list_categories","arguments":{}}}`)
+	if body := categoriesCall.Body.String(); categoriesCall.Code != http.StatusOK || !strings.Contains(body, "\"Food\"") || !strings.Contains(body, "\"Bills\"") {
+		t.Fatalf("category listing failed: %s", body)
+	}
+	if categoryFake.calls != 1 {
+		t.Fatal("category listing tool was not called")
+	}
 }
 
 func TestStreamableHTTPRequiresConfiguration(t *testing.T) {
-	registry := NewRegistry(&recordingTransactionTool{}, &recordingListTool{})
+	registry := NewRegistry(&recordingTransactionTool{}, &recordingListTool{}, &recordingWalletListTool{}, &recordingCategoryListTool{})
 	for _, bad := range []struct{ token, wallets string }{{"", "7"}, {"short", "7"}, {testBearer, ""}, {testBearer, "7,0"}, {testBearer, "no"}} {
 		if _, err := NewHTTPHandler(registry, bad.token, bad.wallets); err == nil {
 			t.Fatal("accepted invalid token or wallet configuration")

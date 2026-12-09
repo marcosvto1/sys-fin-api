@@ -96,6 +96,8 @@ func main() {
 		registry := mcp.NewRegistry(
 			mcp.NewTransactionCreateTool(createTransactionUC, token),
 			mcp.NewTransactionListTool(findTransactionUC, token),
+			mcp.NewWalletListTool(findWalletsUC, token),
+			mcp.NewCategoryListTool(findCategoryUC, token),
 		)
 		mcpHandler, err = mcp.NewHTTPHandler(registry, token, os.Getenv("MCP_WALLET_IDS"))
 		if err != nil {

@@ -53,7 +53,7 @@ func NewHTTPHandler(registry *Registry, token, walletIDs string) (http.Handler, 
 	if len(token) < 32 || strings.ContainsAny(token, " \t\n\r") {
 		return nil, errors.New("MCP_AUTH_TOKEN must contain at least 32 non-whitespace characters and no spaces")
 	}
-	if registry == nil || registry.TransactionCreate == nil || registry.TransactionList == nil {
+	if registry == nil || registry.TransactionCreate == nil || registry.TransactionList == nil || registry.WalletList == nil || registry.CategoryList == nil {
 		return nil, errors.New("MCP transaction tools are not configured")
 	}
 	wallets := make(map[int]struct{})
@@ -120,6 +120,36 @@ func NewHTTPHandler(registry *Registry, token, walletIDs string) (http.Handler, 
 			if item.WalletId != f.WalletID {
 				return nil, nil, errors.New("transaction response is outside the requested wallet")
 			}
+		}
+		return nil, result.Data, nil
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "list_wallets",
+		Description: "Lists wallets allowed for this MCP credential. Does not change any data.",
+		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &nonDestructive},
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+		result := registry.WalletList.Execute(ListWalletInput{AuthToken: token})
+		if len(result.Errors) != 0 {
+			return nil, nil, errors.New("wallets could not be listed; try again later")
+		}
+		allowed := make([]dtos.WalletOutput, 0, len(result.Data))
+		for _, wallet := range result.Data {
+			if _, ok := wallets[wallet.ID]; ok {
+				allowed = append(allowed, wallet)
+			}
+		}
+		return nil, allowed, nil
+	})
+
+	sdk.AddTool(server, &sdk.Tool{
+		Name:        "list_categories",
+		Description: "Lists all categories available for transaction classification. Does not change any data.",
+		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &nonDestructive},
+	}, func(_ context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
+		result := registry.CategoryList.Execute(ListCategoryInput{AuthToken: token})
+		if len(result.Errors) != 0 {
+			return nil, nil, errors.New("categories could not be listed; try again later")
 		}
 		return nil, result.Data, nil
 	})

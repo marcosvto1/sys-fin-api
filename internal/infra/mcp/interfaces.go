@@ -12,6 +12,16 @@ type ListTransactionTool interface {
 	Execute(input ListTransactionInput) ListTransactionResponse
 }
 
+// ListWalletTool defines the transport contract for MCP wallet listing.
+type ListWalletTool interface {
+	Execute(input ListWalletInput) ListWalletResponse
+}
+
+// ListCategoryTool defines the transport contract for MCP category listing.
+type ListCategoryTool interface {
+	Execute(input ListCategoryInput) ListCategoryResponse
+}
+
 // CreateTransactionInput is the MCP payload contract for transaction creation.
 type CreateTransactionInput struct {
 	AuthToken   string                      `json:"auth_token"`
@@ -40,4 +50,26 @@ type ListTransactionInput struct {
 type ListTransactionResponse struct {
 	Data   *dtos.FindOutput[dtos.TransactionOutput] `json:"data,omitempty"`
 	Errors []ErrorOutput                            `json:"errors,omitempty"`
+}
+
+// ListWalletInput is the MCP payload contract for wallet listing.
+type ListWalletInput struct {
+	AuthToken string `json:"auth_token"`
+}
+
+// ListWalletResponse is the normalized MCP response contract.
+type ListWalletResponse struct {
+	Data   []dtos.WalletOutput `json:"data,omitempty"`
+	Errors []ErrorOutput       `json:"errors,omitempty"`
+}
+
+// ListCategoryInput is the MCP payload contract for category listing.
+type ListCategoryInput struct {
+	AuthToken string `json:"auth_token"`
+}
+
+// ListCategoryResponse is the normalized MCP response contract.
+type ListCategoryResponse struct {
+	Data   []dtos.CategoryOutput `json:"data,omitempty"`
+	Errors []ErrorOutput         `json:"errors,omitempty"`
 }
