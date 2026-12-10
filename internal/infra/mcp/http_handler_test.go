@@ -60,7 +60,7 @@ func TestStreamableHTTP(t *testing.T) {
 	listFake := &recordingListTool{}
 	walletFake := &recordingWalletListTool{}
 	categoryFake := &recordingCategoryListTool{}
-	h, err := NewHTTPHandler(NewRegistry(fake, listFake, walletFake, categoryFake), testBearer, "7, 8")
+	h, err := NewHTTPHandler(NewRegistry(fake, listFake, walletFake, categoryFake), testBearer)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,13 +114,10 @@ func TestStreamableHTTP(t *testing.T) {
 		}
 		return reply.Result
 	}
-	if denied := call("9"); !strings.Contains(string(denied), "\"isError\":true") || len(fake.calls) != 0 {
-		t.Fatalf("out-of-scope wallet was not rejected: %s", denied)
-	}
-	if result := call("7"); !strings.Contains(string(result), "\"id\":42") || len(fake.calls) != 1 {
+	if result := call("9"); !strings.Contains(string(result), "\"id\":42") || len(fake.calls) != 1 {
 		t.Fatalf("allowed tool call failed: %s", result)
 	}
-	if input := fake.calls[0]; input.AuthToken != testBearer || input.Transaction.WalletId != 7 {
+	if input := fake.calls[0]; input.AuthToken != testBearer || input.Transaction.WalletId != 9 {
 		t.Fatalf("unexpected arguments passed to existing tool")
 	}
 
@@ -133,7 +130,6 @@ func TestStreamableHTTP(t *testing.T) {
 		return rec.Body.String()
 	}
 	for _, filters := range []string{
-		`{"wallet_id":9,"page_number":1,"page_size":10}`,
 		`{"wallet_id":0,"page_number":1,"page_size":10}`,
 		`{"wallet_id":-1,"page_number":1,"page_size":10}`,
 		`{"wallet_id":7,"page_number":1,"page_size":101}`,
@@ -157,7 +153,7 @@ func TestStreamableHTTP(t *testing.T) {
 	if got.AuthToken != testBearer || got.Filters != (dtos.FindTransactionInput{
 		WalletId: 8, PageNumber: 2, PageSize: 10, Month: "12", Year: "2026", CategoryId: 3,
 	}) {
-		t.Fatal("list arguments were not forwarded with the scoped wallet")
+		t.Fatal("list arguments were not forwarded correctly")
 	}
 	listFake.unexpectedWallet = 7
 	if body := listCall(filters); !strings.Contains(body, "\"isError\":true") || strings.Contains(body, "\"id\":123") {
@@ -165,8 +161,8 @@ func TestStreamableHTTP(t *testing.T) {
 	}
 
 	walletsCall := send(bearer, "", `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"list_wallets","arguments":{}}}`)
-	if body := walletsCall.Body.String(); walletsCall.Code != http.StatusOK || !strings.Contains(body, "\"id\":7") || strings.Contains(body, "\"id\":99") {
-		t.Fatalf("wallet listing did not enforce MCP wallet scope: %s", body)
+	if body := walletsCall.Body.String(); walletsCall.Code != http.StatusOK || !strings.Contains(body, "\"id\":7") || !strings.Contains(body, "\"id\":99") {
+		t.Fatalf("wallet listing failed: %s", body)
 	}
 	if walletFake.calls != 1 {
 		t.Fatal("wallet listing tool was not called")
@@ -183,9 +179,9 @@ func TestStreamableHTTP(t *testing.T) {
 
 func TestStreamableHTTPRequiresConfiguration(t *testing.T) {
 	registry := NewRegistry(&recordingTransactionTool{}, &recordingListTool{}, &recordingWalletListTool{}, &recordingCategoryListTool{})
-	for _, bad := range []struct{ token, wallets string }{{"", "7"}, {"short", "7"}, {testBearer, ""}, {testBearer, "7,0"}, {testBearer, "no"}} {
-		if _, err := NewHTTPHandler(registry, bad.token, bad.wallets); err == nil {
-			t.Fatal("accepted invalid token or wallet configuration")
+	for _, bad := range []struct{ token string }{{""}, {"short"}} {
+		if _, err := NewHTTPHandler(registry, bad.token); err == nil {
+			t.Fatal("accepted invalid token configuration")
 		}
 	}
 }

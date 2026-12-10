@@ -99,7 +99,7 @@ func main() {
 			mcp.NewWalletListTool(findWalletsUC, token),
 			mcp.NewCategoryListTool(findCategoryUC, token),
 		)
-		mcpHandler, err = mcp.NewHTTPHandler(registry, token, os.Getenv("MCP_WALLET_IDS"))
+		mcpHandler, err = mcp.NewHTTPHandler(registry, token)
 		if err != nil {
 			log.Fatal(err)
 		}

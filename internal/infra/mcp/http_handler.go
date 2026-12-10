@@ -6,7 +6,6 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -40,7 +39,7 @@ type listArgs struct {
 }
 
 type listFields struct {
-	WalletID   int    `json:"wallet_id" jsonschema:"ID of a wallet authorized for this MCP credential"`
+	WalletID   int    `json:"wallet_id" jsonschema:"Wallet ID"`
 	PageNumber int    `json:"page_number" jsonschema:"Page number from 1 to 10000"`
 	PageSize   int    `json:"page_size" jsonschema:"Entries per page from 1 to 100"`
 	Month      string `json:"month,omitempty" jsonschema:"Optional MM; send with year"`
@@ -49,31 +48,23 @@ type listFields struct {
 }
 
 // NewHTTPHandler exposes the existing transaction tools over MCP Streamable HTTP.
-func NewHTTPHandler(registry *Registry, token, walletIDs string) (http.Handler, error) {
+func NewHTTPHandler(registry *Registry, token string) (http.Handler, error) {
 	if len(token) < 32 || strings.ContainsAny(token, " \t\n\r") {
 		return nil, errors.New("MCP_AUTH_TOKEN must contain at least 32 non-whitespace characters and no spaces")
 	}
 	if registry == nil || registry.TransactionCreate == nil || registry.TransactionList == nil || registry.WalletList == nil || registry.CategoryList == nil {
 		return nil, errors.New("MCP transaction tools are not configured")
 	}
-	wallets := make(map[int]struct{})
-	for _, raw := range strings.Split(walletIDs, ",") {
-		id, err := strconv.Atoi(strings.TrimSpace(raw))
-		if err != nil || id <= 0 {
-			return nil, errors.New("MCP_WALLET_IDS must be a comma-separated list of positive wallet IDs")
-		}
-		wallets[id] = struct{}{}
-	}
 
 	server := sdk.NewServer(&sdk.Implementation{Name: "sys-fin-api", Version: "1.0.0"}, nil)
 	nonDestructive := false
 	sdk.AddTool(server, &sdk.Tool{
 		Name:        "create_transaction",
-		Description: "Creates a financial transaction in an allowed wallet. Confirm the details before calling. Never retry blindly; a duplicate entry could be created.",
+		Description: "Creates a financial transaction. Confirm the details before calling. Never retry blindly; a duplicate entry could be created.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: &nonDestructive, OpenWorldHint: &nonDestructive},
 	}, func(_ context.Context, _ *sdk.CallToolRequest, args transactionArgs) (*sdk.CallToolResult, any, error) {
-		if _, allowed := wallets[args.Transaction.WalletID]; !allowed {
-			return nil, nil, errors.New("wallet_id is not authorized for this MCP credential")
+		if args.Transaction.WalletID <= 0 {
+			return nil, nil, errors.New("wallet_id must be greater than zero")
 		}
 		tx := args.Transaction
 		result := registry.TransactionCreate.Execute(CreateTransactionInput{
@@ -95,12 +86,12 @@ func NewHTTPHandler(registry *Registry, token, walletIDs string) (http.Handler, 
 
 	sdk.AddTool(server, &sdk.Tool{
 		Name:        "list_transactions",
-		Description: "Lists one page of transactions from a single authorized wallet. Does not change any data.",
+		Description: "Lists one page of transactions from a single wallet. Does not change any data.",
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &nonDestructive},
 	}, func(_ context.Context, _ *sdk.CallToolRequest, args listArgs) (*sdk.CallToolResult, any, error) {
 		f := args.Filters
-		if _, allowed := wallets[f.WalletID]; !allowed {
-			return nil, nil, errors.New("wallet_id must identify an authorized wallet")
+		if f.WalletID <= 0 {
+			return nil, nil, errors.New("wallet_id must be greater than zero")
 		}
 		if f.PageNumber < 1 || f.PageNumber > maxListPageNumber || f.PageSize < 1 || f.PageSize > maxListPageSize {
 			return nil, nil, errors.New("page_number must be 1–10000 and page_size 1–100")
@@ -126,20 +117,14 @@ func NewHTTPHandler(registry *Registry, token, walletIDs string) (http.Handler, 
 
 	sdk.AddTool(server, &sdk.Tool{
 		Name:        "list_wallets",
-		Description: "Lists wallets allowed for this MCP credential. Does not change any data.",
+		Description: "Lists wallets. Does not change any data.",
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &nonDestructive},
 	}, func(_ context.Context, _ *sdk.CallToolRequest, _ struct{}) (*sdk.CallToolResult, any, error) {
 		result := registry.WalletList.Execute(ListWalletInput{AuthToken: token})
 		if len(result.Errors) != 0 {
 			return nil, nil, errors.New("wallets could not be listed; try again later")
 		}
-		allowed := make([]dtos.WalletOutput, 0, len(result.Data))
-		for _, wallet := range result.Data {
-			if _, ok := wallets[wallet.ID]; ok {
-				allowed = append(allowed, wallet)
-			}
-		}
-		return nil, allowed, nil
+		return nil, result.Data, nil
 	})
 
 	sdk.AddTool(server, &sdk.Tool{
