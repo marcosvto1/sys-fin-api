@@ -3,6 +3,7 @@ package database
 import (
 	"database/sql"
 	"fmt"
+	"strings"
 
 	"gitlab.com/marcosvto/sys-fin-api/internal/entity"
 )
@@ -53,75 +54,55 @@ func (r *TransactionRepository) Create(transaction *entity.Transaction) error {
 	return nil
 }
 
-func (r *TransactionRepository) Find(offset, pageSize int, filter FindTransactionOptions) ([]entity.Transaction, int, error) {
-	fmt.Printf("buscando %v %v\n", offset, pageSize)
-	var err error
-
-	count := 0
-
-	sql := `
-	SELECT t.id, t.description, t.transaction_type, t.amount, t.transaction_at, t.paid, c.id, c.name, w.id, w.name
-	FROM transactions t
-	JOIN wallets w ON w.id = wallet_id
-	JOIN categories c ON c.id = category_id
-	`
-
-	values := []interface{}{
-		offset,
-		pageSize,
+// Both queries must use the same filters so a scoped listing never returns
+// totals for other wallets.
+func transactionFindQueries(offset, pageSize int, filter FindTransactionOptions) (string, string, []any, []any) {
+	var predicates []string
+	var filters []any
+	add := func(expression string, value any) {
+		filters = append(filters, value)
+		predicates = append(predicates, fmt.Sprintf("%s = $%d", expression, len(filters)))
 	}
-
-	indice := 2
-
 	if filter.Month != "" {
-		indice += 1
-		sql = sql + fmt.Sprintf(` WHERE to_char(transaction_at, 'MM') = $%d`, indice)
-
-		indice += 1
-		sql = sql + fmt.Sprintf(` AND to_char(transaction_at, 'YYYY') =  $%d`, indice)
-		values = append(values, filter.Month)
-		values = append(values, filter.Year)
+		add("to_char(t.transaction_at, 'MM')", filter.Month)
+		add("to_char(t.transaction_at, 'YYYY')", filter.Year)
 	}
-
 	if filter.WalletId != -1 {
-		indice += 1
-		sql = sql + fmt.Sprintf(` AND wallet_id = $%d`, indice)
-		values = append(values, filter.WalletId)
+		add("t.wallet_id", filter.WalletId)
 	}
-
 	if filter.CategoryId != -1 {
-		indice += 1
-		sql = sql + fmt.Sprintf(` AND category_id = $%d`, indice)
-		values = append(values, filter.CategoryId)
+		add("t.category_id", filter.CategoryId)
 	}
 
-	sql = sql + ` OFFSET $1 LIMIT $2`
+	const from = ` FROM transactions t JOIN wallets w ON w.id = t.wallet_id JOIN categories c ON c.id = t.category_id`
+	where := ""
+	if len(predicates) != 0 {
+		where = " WHERE " + strings.Join(predicates, " AND ")
+	}
+	const columns = `SELECT t.id, COALESCE(t.description, ''), COALESCE(t.transaction_type, ''),
+		t.amount, t.transaction_at, COALESCE(t.paid, false), c.id, c.name, w.id, w.name`
+	rowsSQL := columns + from + where + fmt.Sprintf(" ORDER BY t.transaction_at DESC, t.id DESC LIMIT $%d OFFSET $%d", len(filters)+1, len(filters)+2)
+	countSQL := "SELECT count(*)" + from + where
+	rowArgs := append(append([]any(nil), filters...), pageSize, offset)
+	return rowsSQL, countSQL, rowArgs, filters
+}
 
-	fmt.Println(sql)
-	fmt.Println(values...)
-
-	stmt, err := r.DB.Prepare(sql)
+func (r *TransactionRepository) Find(offset, pageSize int, filter FindTransactionOptions) ([]entity.Transaction, int, error) {
+	rowsSQL, countSQL, rowArgs, countArgs := transactionFindQueries(offset, pageSize, filter)
+	var count int
+	if err := r.DB.QueryRow(countSQL, countArgs...).Scan(&count); err != nil {
+		return nil, 0, err
+	}
+	rows, err := r.DB.Query(rowsSQL, rowArgs...)
 	if err != nil {
-		fmt.Println(err)
-		return nil, count, err
+		return nil, 0, err
 	}
+	defer rows.Close()
 
-	rows, err := stmt.Query(values...)
-	if err != nil {
-		fmt.Println(err)
-		return nil, count, err
-	}
-
-	err = r.DB.QueryRow("select count(id) from transactions").Scan(&count)
-	if err != nil {
-		return nil, count, err
-	}
-
-	var transactions []entity.Transaction
+	transactions := make([]entity.Transaction, 0)
 	for rows.Next() {
-		var transaction = entity.Transaction{}
-
-		err = rows.Scan(
+		var transaction entity.Transaction
+		if err := rows.Scan(
 			&transaction.ID,
 			&transaction.Description,
 			&transaction.TransactionType,
@@ -132,13 +113,14 @@ func (r *TransactionRepository) Find(offset, pageSize int, filter FindTransactio
 			&transaction.Category.Name,
 			&transaction.Wallet.ID,
 			&transaction.Wallet.Name,
-		)
-		if err != nil {
-			return nil, count, err
+		); err != nil {
+			return nil, 0, err
 		}
 		transactions = append(transactions, transaction)
 	}
-
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
 	return transactions, count, nil
 }
 

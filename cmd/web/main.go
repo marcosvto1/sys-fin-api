@@ -32,8 +32,6 @@ func main() {
 		log.Warn("Error loading environment variables file")
 	}
 
-	fmt.Println(os.Getenv("DATABASE_URL"))
-
 	db, err := sql.Open("postgres", os.Getenv("DATABASE_URL"))
 	if err != nil {
 		log.Fatal(err)
@@ -92,11 +90,20 @@ func main() {
 		updateTransactinoUC,
 	)
 
-	transactionCreateTool := mcp.NewTransactionCreateTool(createTransactionUC, os.Getenv("MCP_AUTH_TOKEN"))
-	transactionListTool := mcp.NewTransactionListTool(findTransactionUC, os.Getenv("MCP_AUTH_TOKEN"))
-	mcpRegistry := mcp.NewRegistry(transactionCreateTool, transactionListTool)
+	var mcpHandler http.Handler
 	if os.Getenv("MCP_ENABLED") == "true" {
-		log.WithField("tool_count", mcpRegistry.Count()).Info("MCP transaction tool initialized")
+		token := os.Getenv("MCP_AUTH_TOKEN")
+		registry := mcp.NewRegistry(
+			mcp.NewTransactionCreateTool(createTransactionUC, token),
+			mcp.NewTransactionListTool(findTransactionUC, token),
+			mcp.NewWalletListTool(findWalletsUC, token),
+			mcp.NewCategoryListTool(findCategoryUC, token),
+		)
+		mcpHandler, err = mcp.NewHTTPHandler(registry, token)
+		if err != nil {
+			log.Fatal(err)
+		}
+		log.WithField("tool_count", registry.Count()).Info("MCP endpoint enabled at /mcp")
 	}
 
 	getChartTransactionByCategoryUC := usecase.NewChartTransactionByCategoryUseCase(transactionRepository)
@@ -202,8 +209,23 @@ func main() {
 	router.Post("/auth/access_token", userController.LoginHandler)
 	router.Post("/users", userController.CreateUserHandler)
 
-	err = http.ListenAndServe(fmt.Sprintf(":%s", os.Getenv("PORT")), router)
+	err = http.ListenAndServe(fmt.Sprintf(":%s", os.Getenv("PORT")), mountMCP(router, mcpHandler))
 	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+// Keep MCP outside the REST router, whose middleware sets JSON headers and
+// content types for REST routes.
+func mountMCP(rest http.Handler, mcpHandler http.Handler) http.Handler {
+	if mcpHandler == nil {
+		return rest
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/mcp" {
+			mcpHandler.ServeHTTP(w, r)
+			return
+		}
+		rest.ServeHTTP(w, r)
+	})
 }
