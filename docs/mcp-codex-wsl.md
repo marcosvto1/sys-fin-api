@@ -13,7 +13,7 @@ go version         # use Go 1.25 ou mais recente
 go test ./...
 ```
 
-Os testes verificam handshake e descoberta das duas ferramentas, autenticação, isolamento por carteira, filtros SQL e paginação. O teste HTTP usa implementações simuladas das ferramentas e não acessa o banco de produção.
+Os testes verificam handshake e descoberta das ferramentas, autenticação, validações de `wallet_id`, filtros SQL e paginação. O teste HTTP usa implementações simuladas das ferramentas e não acessa o banco de produção.
 
 ## 2. Subir localmente
 
@@ -21,7 +21,6 @@ Use um PostgreSQL **de teste** com migrations e uma carteira e categoria de test
 
 ```bash
 export MCP_ENABLED=true
-export MCP_WALLET_IDS=7       # IDs reais de teste; vários: 7,8
 export MCP_AUTH_TOKEN="$(openssl rand -hex 32)"
 export SYS_FIN_MCP_TOKEN="$MCP_AUTH_TOKEN"
 export PORT=8080
@@ -37,7 +36,7 @@ if go build -o "$run_dir/sys-fin-api" ./cmd/web; then
 fi
 ```
 
-Caso o app já esteja rodando, não inicie outro na mesma porta. Use a mesma credencial no app e no cliente. Não salve credenciais no Git nem as cole no chat. Sem `MCP_ENABLED=true` não há rota; com a flag ligada e token ou lista inválida, o app não inicia.
+Caso o app já esteja rodando, não inicie outro na mesma porta. Use a mesma credencial no app e no cliente. Não salve credenciais no Git nem as cole no chat. Sem `MCP_ENABLED=true` não há rota; com a flag ligada e token inválido, o app não inicia.
 
 ## 3. Configurar o Codex no WSL
 
@@ -60,13 +59,13 @@ default_tools_approval_mode = "prompt"
 
 Abra `codex` a partir desse mesmo terminal. Digite `/mcp` para verificar a conexão e ver as ferramentas sem gravar nada. O comando `codex mcp list` sozinho só verifica a configuração.
 
-- `list_transactions`: somente leitura. Informe `filters.wallet_id` (uma carteira autorizada), `page_number` e `page_size` (máximo 100). `month` e `year` são opcionais e, se usados, devem vir juntos. `category_id` é opcional. O total de registros e o total de páginas respeitam os filtros, inclusive a carteira. Para um teste sem escrita, peça ao Codex para listar a primeira página da carteira de teste.
+- `list_transactions`: somente leitura. Informe `filters.wallet_id` (ID de carteira maior que zero), `page_number` e `page_size` (máximo 100). `month` e `year` são opcionais e, se usados, devem vir juntos. `category_id` é opcional. O total de registros e o total de páginas respeitam os filtros, inclusive a carteira informada. Para um teste sem escrita, peça ao Codex para listar a primeira página de uma carteira existente.
 - `create_transaction`: altera o banco. Confirme os dados antes de executar. Não é idempotente: antes de repetir uma execução cujo resultado ficou incerto, confira se já houve lançamento.
 
-A aprovação é configurada no Codex; o servidor restringe token e carteiras, mas não tem como verificar aprovações humanas do cliente. O token vai apenas no cabeçalho HTTP `Authorization`; não faz parte dos argumentos das ferramentas.
+A aprovação é configurada no Codex; o servidor valida token e formato dos filtros, mas não tem como verificar aprovações humanas do cliente. O token vai apenas no cabeçalho HTTP `Authorization`; não faz parte dos argumentos das ferramentas.
 
 ## Fly.io (não publicado)
 
 O patch preserva a remoção do buildpack GCR feita no `main` e configura Go 1.25 no builder Paketo. Você pode verificar a compilação do deploy sem publicar com `fly deploy --build-only -a sys-my-fin`.
 
-Só aponte o Codex para `https://sys-my-fin.fly.dev/mcp` depois de um deploy autorizado, com `MCP_ENABLED=true`, `MCP_AUTH_TOKEN` (credencial exclusiva de produção, armazenada como segredo no Fly) e `MCP_WALLET_IDS` limitado às carteiras desejadas. Use apenas HTTPS fora do teste local. A integração é pessoal: não compartilhe o token nem o use como autorização multiusuário. Antes de usar com dados reais, revise também a autenticação da API REST existente, que usa uma chave JWT definida no código; o patch não migra esse contrato preexistente.
+Só aponte o Codex para `https://sys-my-fin.fly.dev/mcp` depois de um deploy autorizado, com `MCP_ENABLED=true` e `MCP_AUTH_TOKEN` (credencial exclusiva de produção, armazenada como segredo no Fly). Use apenas HTTPS fora do teste local. A integração é pessoal: não compartilhe o token nem o use como autorização multiusuário. Antes de usar com dados reais, revise também a autenticação da API REST existente, que usa uma chave JWT definida no código; o patch não migra esse contrato preexistente.

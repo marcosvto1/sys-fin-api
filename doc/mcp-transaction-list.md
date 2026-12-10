@@ -1,6 +1,6 @@
 # MCP - Listagem de Transacoes
 
-Este documento descreve o contrato interno da ferramenta. Para o contrato público via HTTP (Bearer no cabeçalho e carteira obrigatória), consulte [MCP no Codex CLI](../docs/mcp-codex-wsl.md).
+Este documento descreve o contrato interno da ferramenta. Para o contrato público via HTTP (Bearer no cabeçalho e `wallet_id` obrigatório), consulte [MCP no Codex CLI](../docs/mcp-codex-wsl.md).
 
 Este documento descreve o contrato da operacao MCP para listagem de transacoes reutilizando o fluxo de negocio existente.
 
